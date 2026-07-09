@@ -1,19 +1,81 @@
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, HTTPException, status
 
-from app.schemas import ArticleRequest, ArticleResponse
+from app.config import Settings, get_settings
+from app.schemas import (
+    ArticleAnalysisResponse,
+    ArticleRequest,
+    ClaimExtractionResult,
+)
+from app.services.claim_extractor import (
+    ClaimExtractor,
+    build_claim_extractor,
+)
+
+from app.schemas import (
+    ArticleAnalysisResponse,
+    ArticleRequest,
+    ClaimExtractionResult,
+    ClaimVerificationRequest,
+    ClaimVerificationResponse,
+)
+
+from app.services.claim_verifier import (
+    ClaimVerifier,
+    build_claim_verifier,
+)
 
 
 app = FastAPI(
     title="Fact Checker API",
     description="An experimental AI-powered fact-checking system.",
-    version="0.1.0",
+    version="0.3.0"
 )
+
+def get_claim_verifier(
+    settings: Settings = Depends(get_settings),
+) -> ClaimVerifier:
+    """Build the configured claim verifier."""
+
+    return build_claim_verifier(settings)
+
+def get_claim_extractor(
+    settings: Settings = Depends(get_settings),
+) -> ClaimExtractor:
+    """Build the configured claim extractor."""
+
+    return build_claim_extractor(settings)
+
+@app.post(
+    "/claims/verify",
+    response_model=ClaimVerificationResponse,
+)
+async def verify_claim(
+    request: ClaimVerificationRequest,
+    verifier: ClaimVerifier = Depends(get_claim_verifier),
+) -> ClaimVerificationResponse:
+    try:
+        result = await verifier.verify(request.claim)
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc),
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Claim verification service failed.",
+        ) from exc
+
+    return ClaimVerificationResponse(
+        claim=request.claim,
+        verdict=result.verdict,
+        confidence=result.confidence,
+        justification=result.justification,
+    )
 
 
 @app.get("/health")
 async def health_check() -> dict[str, str]:
-    """Confirm that the API process is running."""
-
     return {
         "status": "healthy",
     }
@@ -21,18 +83,30 @@ async def health_check() -> dict[str, str]:
 
 @app.post(
     "/articles/analyze",
-    response_model=ArticleResponse,
+    response_model=ArticleAnalysisResponse,
 )
 async def analyze_article(
     article: ArticleRequest,
-) -> ArticleResponse:
-    """Validate an article and return basic metadata."""
+    extractor: ClaimExtractor = Depends(get_claim_extractor),
+) -> ArticleAnalysisResponse:
+    try:
+        result: ClaimExtractionResult = await extractor.extract(
+            article.content
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc),
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Claim extraction service failed.",
+        ) from exc
 
-    words = article.content.split()
-
-    return ArticleResponse(
+    return ArticleAnalysisResponse(
         title=article.title,
-        content=article.content,
         character_count=len(article.content),
-        word_count=len(words),
+        word_count=len(article.content.split()),
+        claims=result.claims,
     )

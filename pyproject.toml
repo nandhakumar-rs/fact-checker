@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi[standard]>=0.139.0",
+    "openai>=2.44.0",
     "pydantic>=2.13.4",
     "pydantic-settings>=2.14.2",
 ]
@@ -14,4 +15,5 @@ dependencies = [
 dev = [
     "httpx>=0.28.1",
     "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.0",
 ]

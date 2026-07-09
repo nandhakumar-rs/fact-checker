@@ -57,15 +57,18 @@ class OpenAIClaimExtractor(ClaimExtractor):
                     "role": "system",
                     "content": CLAIM_EXTRACTION_SYSTEM_PROMPT,
                 },
-                {
-                    "role": "user",
-                    "content": (
-                        "Extract atomic factual claims from the article below.\n\n"
-                        "<article>\n"
-                        f"{article}\n"
-                        "</article>"
-                    ),
-                },
+              {
+    "role": "user",
+    "content": (
+        "Extract every atomic factual assertion from the article below.\n"
+        "Do not judge whether any assertion is true.\n"
+        "False and unverifiable assertions must still be extracted.\n"
+        "Review every sentence before producing the final list.\n\n"
+        "<article>\n"
+        f"{article}\n"
+        "</article>"
+    ),
+}
             ],
             text_format=ClaimExtractionResult,
         )

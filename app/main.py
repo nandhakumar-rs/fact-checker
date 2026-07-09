@@ -11,24 +11,30 @@ from app.services.claim_extractor import (
     build_claim_extractor,
 )
 
-from app.schemas import (
-    ArticleAnalysisResponse,
-    ArticleRequest,
-    ClaimExtractionResult,
-    ClaimVerificationRequest,
-    ClaimVerificationResponse,
-)
 
 from app.services.claim_verifier import (
     ClaimVerifier,
     build_claim_verifier,
 )
 
+from app.schemas import (
+    ArticleAnalysisResponse,
+    ArticleFactCheckResponse,
+    ArticleRequest,
+    ClaimExtractionResult,
+    ClaimVerificationRequest,
+    ClaimVerificationResponse,
+)
+
+from app.services.article_fact_checker import ArticleFactChecker
+
+
+
 
 app = FastAPI(
     title="Fact Checker API",
     description="An experimental AI-powered fact-checking system.",
-    version="0.3.0"
+    version="0.4.0"
 )
 
 def get_claim_verifier(
@@ -44,6 +50,17 @@ def get_claim_extractor(
     """Build the configured claim extractor."""
 
     return build_claim_extractor(settings)
+
+def get_article_fact_checker(
+    extractor: ClaimExtractor = Depends(get_claim_extractor),
+    verifier: ClaimVerifier = Depends(get_claim_verifier),
+) -> ArticleFactChecker:
+    """Build the service that coordinates extraction and verification."""
+
+    return ArticleFactChecker(
+        extractor=extractor,
+        verifier=verifier,
+    )
 
 @app.post(
     "/claims/verify",
@@ -110,3 +127,30 @@ async def analyze_article(
         word_count=len(article.content.split()),
         claims=result.claims,
     )
+
+
+@app.post(
+    "/articles/fact-check",
+    response_model=ArticleFactCheckResponse,
+)
+async def fact_check_article(
+    article: ArticleRequest,
+    fact_checker: ArticleFactChecker = Depends(
+        get_article_fact_checker
+    ),
+) -> ArticleFactCheckResponse:
+    try:
+        return await fact_checker.fact_check(
+            title=article.title,
+            content=article.content,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(exc),
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Article fact-checking failed.",
+        ) from exc
